@@ -56,7 +56,9 @@ def winsorize(series):
 def log_slope(series):
     """Least-squares slope of log(value) over the days value > 0."""
     pts = [(i, math.log(v)) for i, v in enumerate(series) if v > 0]
-    if len(pts) < 2:
+    if len(pts) < 3:
+        # Two points make a slope out of pure noise: a game seen for
+        # two days has shown no trend worth projecting yet.
         return 0.0
     n = len(pts)
     mean_x = sum(p[0] for p in pts) / n
@@ -90,7 +92,9 @@ def projected_total(game, series):
     tail = series[-3:]
     level = sum(tail) / len(tail)
     premium = growth_factor(series) - 1.0
-    rho = staying_power(game)
+    # Staying power above 1 means the premium never decays; it must
+    # not compound upward, or tiny fast games project to absurdity.
+    rho = min(staying_power(game), 1.0)
     value = level
     decay = 1.0
     gained = 0.0
