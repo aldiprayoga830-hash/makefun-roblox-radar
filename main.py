@@ -99,3 +99,55 @@ def projected_total(game, series):
         value *= 1.0 + premium * decay
         decay *= rho
     return visits + gained
+
+
+def rank_games(snapshot):
+    """The ranked pick list for one snapshot (possibly empty)."""
+    games = snapshot.get("games", [])
+    eligible = []
+    established_slopes = []
+    for game in games:
+        series = winsorize(game.get("daily_visits") or [])
+        if (game.get("visits") or 0) >= ELIGIBLE_VISITS:
+            established_slopes.append(log_slope(series))
+        else:
+            eligible.append((game, series))
+
+    # Week gate: a sliding platform means a no-breakout week.
+    if established_slopes and median(established_slopes) < GATE_SLOPE:
+        return []
+
+    scored = []
+    for game, series in eligible:
+        total = projected_total(game, series)
+        if total >= PICK_TOTAL:
+            scored.append((total, game["id"]))
+    # Highest projected total first; id order breaks ties so the
+    # output is byte-for-byte deterministic.
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    return [game_id for _, game_id in scored[:MAX_PICKS]]
+
+
+def run(in_dir, out_dir):
+    os.makedirs(out_dir, exist_ok=True)
+    for name in sorted(os.listdir(in_dir)):
+        if not name.endswith(".in"):
+            continue
+        with open(os.path.join(in_dir, name), "r", encoding="utf-8") as fh:
+            snapshot = json.load(fh)
+        ranked = rank_games(snapshot)
+        out_name = name[: -len(".in")] + ".out"
+        with open(os.path.join(out_dir, out_name), "w", encoding="utf-8") as fh:
+            fh.write(json.dumps({"ranked": ranked}, separators=(",", ":")))
+            fh.write("\n")
+
+
+def main(argv):
+    in_dir = argv[1] if len(argv) > 1 else "/input"
+    out_dir = argv[2] if len(argv) > 2 else "/output"
+    run(in_dir, out_dir)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
